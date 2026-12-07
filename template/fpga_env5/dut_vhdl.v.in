@@ -1,0 +1,21 @@
+    //################## List with DUT ##################
+    // VHDL skeleton with the network inside (skeleton_network_vhdl.vhd), ports are lower case
+    skeleton_network_vhdl#(
+        .SIZE_INPUT(SIZE_INPUT),
+        .SIZE_OUTPUT(SIZE_OUTPUT),
+        .BITWIDTH(BITWIDTH_NET),
+        .BITWIDTH_SYS(BITWIDTH_DATA),
+        .BITWIDTH_HEAD(BITWIDTH_HEAD),
+        .ADR_WIDTH(BITWIDTH_ADR)
+    ) DUT_01 (
+        .clk_sys(CLK),
+        .rstn(RSTN),
+        .en(SEL == 'd1),
+        .trgg_start_calc(START_FLAG),
+        .rnw(RnW),
+        .adr(ADR),
+        .data_in(DATA_IN),
+        .data_out(dout[1]),
+        .data_head(head_array[1]),
+        .data_valid(rdy_filt[1])
+    );

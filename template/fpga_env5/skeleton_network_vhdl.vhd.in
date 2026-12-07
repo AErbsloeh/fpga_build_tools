@@ -1,0 +1,192 @@
+--------------------------------------------------------------------------------
+-- Company:         University of Duisburg-Essen, Intelligent Embedded Systems Lab
+-- Create Date:     05.12.2026
+-- Module Name:     SKELETON_NETWORK_VHDL
+-- Target Devices:  FPGA
+-- Description:     Skeleton for testing a VHDL network of the elasticAI.creator (entity @NETWORK@)
+--                  with the SPI protocol of the test environment (24 bit frame: 2 bit command +
+--                  14 bit address + 8 bit data). It is written by examples/mnist_table.py with the
+--                  name and the address widths of the network.
+--                  The network has the ports enable, clock, x_address/x (reads its input values),
+--                  y_address/y (the result is read after done) and done, so the skeleton has
+--                  a memory for the input values and gives the output values from the network.
+--                  The address map is the same as the one of SKELETON_NETWORK (skeleton_network.v), the
+--                  upper two bits of ADR select the area, the lower ADR_WIDTH-2 bits are the index:
+--   Area 0 (0x0000)  registers
+--     0  STATUS     R    Bit 0: network is running, bit 1: result is valid, bit 2: network is ready
+--     1  CYCLES_L   R    Lower byte of the number of clock cycles of the last run
+--     2  CYCLES_H   R    Upper byte of the number of clock cycles of the last run
+--     3  SIZE_IN_L  R    Number of input values (lower byte)
+--     4  SIZE_IN_H  R    Number of input values (upper byte)
+--     5  SIZE_OUT_L R    Number of output values (lower byte)
+--     6  SIZE_OUT_H R    Number of output values (upper byte)
+--   Area 1 (0x1000 + i)  W  Input value i
+--   Area 2 (0x2000 + i)  R  Output value i (sign extended to the byte)
+-- Start of a run: trgg_start_calc (the "do test" command of the test environment) while the network
+-- is not running. enable of the network is low until its done is low (restart), then high until the next
+-- start. The clock cycles are counted from the first cycle with enable = '1' to the cycle with
+-- done = '1'.
+-- The access is level based like in the other skeletons (writes are repeated as long as the address is
+-- applied). x is read without a clock like the ROMs of the layers (same cycle as x_address).
+-- Generics:        SIZE_INPUT, SIZE_OUTPUT --> Number of input / output values
+--                  BITWIDTH                --> Bitwidth of each value of the network
+--                  BITWIDTH_SYS            --> Bitwidth of the data bus on the device
+--                  BITWIDTH_HEAD           --> Bitwidth of the metadata (skeleton properties)
+--                  ADR_WIDTH               --> Bitwidth of the address range
+--------------------------------------------------------------------------------
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+library work;
+use work.all;
+
+entity skeleton_network_vhdl is
+    generic (
+        SIZE_INPUT   : integer := @SIZE_INPUT@;
+        SIZE_OUTPUT  : integer := @SIZE_OUTPUT@;
+        BITWIDTH     : integer := @BITWIDTH@;
+        BITWIDTH_SYS : integer := 8;
+        BITWIDTH_HEAD: integer := 26;
+        ADR_WIDTH    : integer := 14
+    );
+    port (
+        clk_sys         : in  std_logic;
+        rstn            : in  std_logic;
+        en              : in  std_logic;
+        trgg_start_calc : in  std_logic;
+        rnw             : in  std_logic;
+        adr             : in  std_logic_vector(ADR_WIDTH-1 downto 0);
+        data_in         : in  std_logic_vector(BITWIDTH_SYS-1 downto 0);
+        data_out        : out std_logic_vector(BITWIDTH_SYS-1 downto 0);
+        data_head       : out std_logic_vector(BITWIDTH_HEAD-1 downto 0);
+        data_valid      : out std_logic
+    );
+end skeleton_network_vhdl;
+
+architecture rtl of skeleton_network_vhdl is
+    constant X_ADDR_WIDTH : integer := @X_ADDR_WIDTH@;
+    constant Y_ADDR_WIDTH : integer := @Y_ADDR_WIDTH@;
+    constant IDX_WIDTH      : integer := ADR_WIDTH - 2;
+    constant AREA_REG       : std_logic_vector(1 downto 0) := "00";
+    constant AREA_IN        : std_logic_vector(1 downto 0) := "01";
+    constant AREA_OUT       : std_logic_vector(1 downto 0) := "10";
+    constant ADR_STATUS     : integer := 0;
+    constant ADR_CYCLES_L   : integer := 1;
+    constant ADR_CYCLES_H   : integer := 2;
+    constant ADR_SIZE_IN_L  : integer := 3;
+    constant ADR_SIZE_IN_H  : integer := 4;
+    constant ADR_SIZE_OUT_L : integer := 5;
+    constant ADR_SIZE_OUT_H : integer := 6;
+
+    function cap63(val : integer) return integer is
+    begin
+        if (val > 63) then
+            return 63;
+        end if;
+        return val;
+    end function cap63;
+    constant NUM_IN_HEAD  : integer := cap63(SIZE_INPUT);
+    constant NUM_OUT_HEAD : integer := cap63(SIZE_OUTPUT);
+
+    type t_memory is array (0 to SIZE_INPUT-1) of std_logic_vector(BITWIDTH-1 downto 0);
+    signal in_memory : t_memory := (others => (others => '0'));
+
+    signal area : std_logic_vector(1 downto 0);
+    signal idx : unsigned(IDX_WIDTH-1 downto 0);
+    signal select_s : std_logic;
+    signal running, restart, done_flag, start_ok : std_logic := '0';
+    signal cycle_cnt, cycles : unsigned(15 downto 0) := (others => '0');
+
+    signal net_enable, net_done : std_logic := '0';
+    signal net_x_address : std_logic_vector(X_ADDR_WIDTH-1 downto 0);
+    signal net_y_address : std_logic_vector(Y_ADDR_WIDTH-1 downto 0);
+    signal net_x, net_y : std_logic_vector(BITWIDTH-1 downto 0) := (others => '0');
+    signal out_value, status_word : std_logic_vector(BITWIDTH_SYS-1 downto 0);
+begin
+    select_s <= rstn and en;
+    start_ok <= trgg_start_calc and not running and not restart;
+    data_valid <= done_flag and not running;
+    area <= adr(ADR_WIDTH-1 downto ADR_WIDTH-2);
+    idx <= unsigned(adr(IDX_WIDTH-1 downto 0));
+    -- The output value is addressed directly by the protocol
+    net_y_address <= std_logic_vector(idx(Y_ADDR_WIDTH-1 downto 0));
+    -- The numbers of values of the header have only 6 bit, the real numbers are in SIZE_IN/SIZE_OUT
+    data_head <= "0111" & std_logic_vector(to_unsigned(NUM_IN_HEAD, 6)) & std_logic_vector(to_unsigned(NUM_OUT_HEAD, 6))
+                 & std_logic_vector(to_unsigned(BITWIDTH, 5)) & std_logic_vector(to_unsigned(BITWIDTH, 5));
+
+    -- Input memory (write by protocol, read of the network without clock)
+    memory : process(clk_sys)
+    begin
+        if rising_edge(clk_sys) then
+            if (select_s = '1' and rnw = '0' and area = AREA_IN and to_integer(idx) < SIZE_INPUT) then
+                in_memory(to_integer(idx)) <= data_in(BITWIDTH-1 downto 0);
+            end if;
+        end if;
+    end process memory;
+    -- The ROMs of the layers are read without a clock, so x is read like that
+    net_x <= in_memory(to_integer(unsigned(net_x_address))) when to_integer(unsigned(net_x_address)) < SIZE_INPUT else (others => '0');
+
+    -- Control lines
+    control : process(clk_sys)
+    begin
+        if rising_edge(clk_sys) then
+            if (select_s = '0') then
+                running <= '0';
+                restart <= '0';
+                done_flag <= '0';
+                net_enable <= '0';
+                cycle_cnt <= (others => '0');
+                cycles <= (others => '0');
+            else
+                if (start_ok = '1') then
+                    net_enable <= '0';
+                    restart <= '1';
+                    done_flag <= '0';
+                elsif (restart = '1') then
+                    -- enable stays low until done of the network is low (the layers reset one after the other)
+                    if (net_done = '0') then
+                        net_enable <= '1';
+                        restart <= '0';
+                        running <= '1';
+                        cycle_cnt <= to_unsigned(1, 16);
+                    end if;
+                elsif (running = '1') then
+                    cycle_cnt <= cycle_cnt + 1;
+                    if (net_done = '1') then
+                        running <= '0';
+                        done_flag <= '1';
+                        cycles <= cycle_cnt;
+                    end if;
+                end if;
+            end if;
+        end if;
+    end process control;
+
+    -- Read data (value of the address which is applied, the middleware handles the timing)
+    status_word(BITWIDTH_SYS-1 downto 3) <= (others => '0');
+    status_word(2) <= not running and not restart;
+    status_word(1) <= done_flag;
+    status_word(0) <= running;
+    out_value <= std_logic_vector(resize(signed(net_y), BITWIDTH_SYS)) when (to_integer(idx) < SIZE_OUTPUT) else (others => '0');
+    data_out <= out_value when area = AREA_OUT else
+                status_word when (area = AREA_REG and to_integer(idx) = ADR_STATUS) else
+                std_logic_vector(cycles(7 downto 0)) when (area = AREA_REG and to_integer(idx) = ADR_CYCLES_L) else
+                std_logic_vector(cycles(15 downto 8)) when (area = AREA_REG and to_integer(idx) = ADR_CYCLES_H) else
+                std_logic_vector(to_unsigned(SIZE_INPUT mod 256, BITWIDTH_SYS)) when (area = AREA_REG and to_integer(idx) = ADR_SIZE_IN_L) else
+                std_logic_vector(to_unsigned((SIZE_INPUT / 256) mod 256, BITWIDTH_SYS)) when (area = AREA_REG and to_integer(idx) = ADR_SIZE_IN_H) else
+                std_logic_vector(to_unsigned(SIZE_OUTPUT mod 256, BITWIDTH_SYS)) when (area = AREA_REG and to_integer(idx) = ADR_SIZE_OUT_L) else
+                std_logic_vector(to_unsigned((SIZE_OUTPUT / 256) mod 256, BITWIDTH_SYS)) when (area = AREA_REG and to_integer(idx) = ADR_SIZE_OUT_H) else
+                (others => '0');
+
+    -- Network under test
+    network : entity work.@NETWORK@(rtl)
+    port map (
+        enable => net_enable,
+        clock => clk_sys,
+        x_address => net_x_address,
+        y_address => net_y_address,
+        x => net_x,
+        y => net_y,
+        done => net_done
+    );
+end rtl;
