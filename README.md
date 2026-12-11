@@ -2,7 +2,7 @@
 
 Synthesis, implementation and bitstream with Vivado in a local Docker container
 ([vivado-on-silicon-mac](https://github.com/ichi4096/vivado-on-silicon-mac)), as command
-`vivado-docker` and Python class `VivadoDocker`.
+`vivado-docker` and Python class `VivadoDocker`. Without Vivado: [open source tools](#open-source-tools).
 
 **Requirements:** Mac with Apple silicon, Docker Desktop (at least 8 GB memory),
 vivado-on-silicon-mac with Vivado (tested: 2024.1), uv, Python 3.10+.
@@ -73,6 +73,39 @@ After changing it: `stop --container`, then `start`.
     print(docker.job_status("my_net"))   # submitted, running, done, failed ..., stopped
     docker.fetch("my_net", "build/vivado/my_net")
 
+## Open source tools
+
+openXC7 (AMD 7 series) and the OSS CAD Suite (Lattice iCE40UP5K, GateMate CCGM1A1) instead of
+Vivado, needs [devenv](https://devenv.sh) in the project.
+
+    uv run oss-cad init          # or copy_oss_cad_scripts() in Python
+    devenv shell
+    download_oss_cad             # once, needed for yosys and the Lattice/GateMate tools
+    make bitstream               # also: synthesize, flash, clean
+
+`oss-cad init` copies `Makefile`, `fpga.nix`, `devenv.nix`, `devenv.yaml` and `scripts/*.mk` into the
+project (folder with `pyproject.toml`). The scripts are updated on every call, the other files only
+copied if missing. With an own `devenv.nix` the command says what to add.
+
+Set `DEVICE`, `PACKAGE`, `TOP` and `FREQ` in the `Makefile`. Sources in `designs/` (with `io.xdc`,
+`io.pcf` or `io.ccf`), results in `build/oss_cad/` (timing in `*_timing.rpt`). Add `oss-cad-suite/` to `.gitignore` if the suite
+is installed into the project.
+
+## Reports and bitstream
+
+    from vivado_build_server import BitstreamReader
+    from vivado_build_server.reports import NextpnrMetrics, VivadoMetrics
+
+    vivado = VivadoMetrics.from_rpt(Path("build/vivado/my_net"))    # folder filled by fetch
+    print(vivado.timing.wns, vivado.utilization.slice_luts_used)
+    oss = NextpnrMetrics.from_rpt(Path("build/oss_cad"))
+    print(oss.timing.max_frequency_mhz, oss.timing.target_mhz)      # target: not for iCE40
+    data = BitstreamReader().read("amd", "build/oss_cad/TOP_MODULE.bit")
+
+`VivadoMetrics` needs timing, utilization and power report of the implementation (not for
+`STOP=synth`). Vendors of `BitstreamReader`: `amd`, `lattice`, `cologne_chip`. Writers for binary,
+text and C header are in `vivado_build_server.bitstream`.
+
 ## Several repositories
 
 They share container and `jobs/`: use unique job names, `clear` without a name, `stop` and
@@ -83,7 +116,7 @@ everywhere, because `start` and `submit` copy `runner.sh` and `build.tcl` to `jo
 
 With [devenv](https://devenv.sh): `devenv shell`, then `run_all_checks` (ruff, shellcheck, alejandra,
 pytest, package build) or `fix_all` (formatting). Without devenv: `uv run pytest`. The CI uses only
-uv and runs everything except alejandra, the tests on Linux and macOS. The tests use stand-ins for
+uv on Ubuntu and runs everything except alejandra. The tests use stand-ins for
 Docker and Vivado, `build.tcl` and the real container are not tested.
 
 ## Release

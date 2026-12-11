@@ -1,12 +1,13 @@
 [project]
 name = "vivado-build-server"
 dynamic = ["version"]
-description = "Synthesis with Vivado in a local Docker container"
+description = "FPGA synthesis with Vivado in a local Docker container or with open source tools"
 readme = "README.md"
 requires-python = ">=3.10"
 
 [project.scripts]
 vivado-docker = "vivado_build_server.cli:main"
+oss-cad = "vivado_build_server.oss_cad:main"
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.9"]
