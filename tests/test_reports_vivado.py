@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from vivado_build_server.reports.vivado import (
+from fpga_build_tools.reports.vivado import (
     VivadoMetrics,
     VivadoPowerReport,
     VivadoTimingSummary,

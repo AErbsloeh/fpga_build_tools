@@ -2,7 +2,7 @@
 
 import pytest
 
-from vivado_build_server import VivadoDocker
+from fpga_build_tools import VivadoJobs
 
 
 @pytest.fixture
@@ -16,7 +16,7 @@ def project_file(sandbox, monkeypatch):
 def test_default(sandbox, monkeypatch):
     monkeypatch.delenv("VIVADO_HOME")
 
-    assert VivadoDocker().home == sandbox.root / "vivado-on-silicon-mac-main"
+    assert VivadoJobs().home == sandbox.root / "vivado-on-silicon-mac-main"
 
 
 def test_project_file_is_found_from_a_subfolder(sandbox, project_file, monkeypatch):
@@ -25,7 +25,7 @@ def test_project_file_is_found_from_a_subfolder(sandbox, project_file, monkeypat
     sandbox.ok("submit", "a", ".", "NET", cwd=sandbox.design)
 
     assert (project_file / "jobs" / "a").exists()
-    assert VivadoDocker().home == project_file
+    assert VivadoJobs().home == project_file
 
 
 def test_environment_beats_project_file(sandbox, project_file, monkeypatch):
@@ -34,11 +34,11 @@ def test_environment_beats_project_file(sandbox, project_file, monkeypatch):
     sandbox.ok("submit", "a", "design", "NET")
 
     assert (sandbox.jobs / "a").exists()
-    assert VivadoDocker().home == sandbox.home
+    assert VivadoJobs().home == sandbox.home
 
 
 def test_argument_beats_everything(sandbox, project_file):
-    assert VivadoDocker(home=sandbox.home).home == sandbox.home
+    assert VivadoJobs(home=sandbox.home).home == sandbox.home
 
 
 def test_init(sandbox):

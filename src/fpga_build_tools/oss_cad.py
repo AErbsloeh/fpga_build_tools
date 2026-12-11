@@ -3,12 +3,11 @@ Open source FPGA tools (openXC7 and OSS CAD Suite) as alternative to Vivado.
 
 The templates are copied into a project, the build runs there with make in the devenv shell.
 
-    oss-cad init            # or in Python: copy_oss_cad_scripts()
+    oss-jobs init           # or in Python: copy_oss_cad_scripts()
     devenv shell
     make bitstream
 """
 
-import argparse
 from pathlib import Path
 from shutil import copyfile
 
@@ -53,18 +52,9 @@ def _hints(dst: Path) -> list[str]:
     ]
 
 
-def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(
-        prog="oss-cad", description="Build with the open source FPGA tools"
-    )
-    commands = parser.add_subparsers(dest="command", required=True)
-    init = commands.add_parser("init", help="copy build scripts and devenv files")
-    init.add_argument(
-        "dest", nargs="?", help="folder of the project (default: with pyproject.toml)"
-    )
-    args = parser.parse_args(argv)
-
-    dst = Path(args.dest) if args.dest else get_path_to_project()
+def init(dest: str | None = None) -> None:
+    """The command oss-jobs init."""
+    dst = Path(dest) if dest else get_path_to_project()
     hints = copy_oss_cad_scripts(dst)
     print(f"copied the OSS CAD files to {dst}")
     for hint in hints:

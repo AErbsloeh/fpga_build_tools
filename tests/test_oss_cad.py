@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from vivado_build_server import copy_oss_cad_scripts
-from vivado_build_server.oss_cad import main
+from fpga_build_tools import copy_oss_cad_scripts
+from fpga_build_tools.cli import oss_jobs
 
 SCRIPTS = (
     "config.mk",
@@ -67,7 +67,7 @@ def test_hints_for_existing_devenv_files(project):
 def test_command_uses_the_project_folder(project, monkeypatch, capsys):
     monkeypatch.chdir(project / "designs")
 
-    main(["init"])
+    oss_jobs(["init"])
 
     assert (project / "fpga.nix").exists()
     assert str(project.resolve()) in capsys.readouterr().out

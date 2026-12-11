@@ -1,25 +1,42 @@
 #!/bin/bash
+# Works the jobs of its folder one after the other. It is copied into the jobs folder together
+# with tool.sh, which defines tool_setup and tool_run (the build of one job).
 jobs_dir=$(dirname -- "$(readlink -nf "$0")")
-# VIVADO_BIN replaces the installation in the container (used by the tests)
-vivado=${VIVADO_BIN:-$(ls -d /home/user/Xilinx/Vivado/*/bin/vivado | tail -1)}
-
-export HOME=/home/user
-export LD_PRELOAD="/lib/x86_64-linux-gnu/libudev.so.1 /lib/x86_64-linux-gnu/libselinux.so.1 /lib/x86_64-linux-gnu/libz.so.1 /lib/x86_64-linux-gnu/libgdk-x11-2.0.so.0"
+source "$jobs_dir/tool.sh"
 
 if [ -f "$jobs_dir/runner.pid" ] && kill -0 "$(cat "$jobs_dir/runner.pid")" 2>/dev/null; then
     echo "runner is already running with pid $(cat "$jobs_dir/runner.pid")"
     exit 1
 fi
 echo $$ > "$jobs_dir/runner.pid"
-trap 'rm -f "$jobs_dir/runner.pid" "$jobs_dir/runner.alive" "$jobs_dir/runner.job"; exit 0' INT TERM EXIT
 
-echo "runner started with $vivado"
+# a process and all of its children
+process_tree() {
+    local child
+    for child in $(pgrep -P "$1"); do
+        process_tree "$child"
+    done
+    echo "$1"
+}
+
+job_pid=""
+finish() {
+    if [ -n "$job_pid" ] && kill -0 "$job_pid" 2>/dev/null; then
+        # shellcheck disable=SC2046
+        kill $(process_tree "$job_pid") 2>/dev/null
+    fi
+    rm -f "$jobs_dir/runner.pid" "$jobs_dir/runner.alive" "$jobs_dir/runner.job"
+}
+trap 'exit 0' INT TERM
+trap finish EXIT
+
+tool_setup
 while true; do
     date +%s > "$jobs_dir/runner.alive"
     job=""
     for candidate in "$jobs_dir"/*/; do
         if [ -f "$candidate/READY" ]; then
-            job=$candidate
+            job=${candidate%/}
             break
         fi
     done
@@ -33,16 +50,16 @@ while true; do
     basename "$job" > "$jobs_dir/runner.job"
     rm -rf "$job/out" "$job/work"
     mkdir -p "$job/out" "$job/work"
+    # shellcheck disable=SC2034  # limit is used by tool_run of tool.sh
     (
         set -a
         source "$job/job.env"
         set +a
-        export SRCS_DIR="$job/srcs" OUT_DIR="$job/out"
+        export JOB_DIR="$job" SRCS_DIR="$job/srcs" OUT_DIR="$job/out"
         cd "$job/work" || exit 1
         limit=()
         [ -n "$TIMEOUT_MIN" ] && limit=(timeout -s KILL "${TIMEOUT_MIN}m")
-        "${limit[@]}" "$vivado" -mode batch -source "$jobs_dir/build.tcl" \
-            -log "$job/out/vivado.log" -journal "$job/out/vivado.jou" -notrace
+        tool_run
     ) > "$job/out/runner.log" 2>&1 &
     job_pid=$!
     while kill -0 "$job_pid" 2>/dev/null; do
@@ -51,6 +68,7 @@ while true; do
     done
     wait "$job_pid"
     code=$?
+    job_pid=""
     limit_min=$(grep -s '^TIMEOUT_MIN=' "$job/job.env" | cut -d= -f2)
     if [ $code -eq 0 ]; then
         echo "done" > "$job/STATUS"

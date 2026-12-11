@@ -1,28 +1,34 @@
-# vivado-build-server
+# fpga-build-tools
 
-Synthesis, implementation and bitstream with Vivado in a local Docker container
-([vivado-on-silicon-mac](https://github.com/ichi4096/vivado-on-silicon-mac)), as command
-`vivado-docker` and Python class `VivadoDocker`. Without Vivado: [open source tools](#open-source-tools).
+FPGA builds as queued jobs, from the command line or from Python:
 
-**Requirements:** Mac with Apple silicon, Docker Desktop (at least 8 GB memory),
-vivado-on-silicon-mac with Vivado (tested: 2024.1), uv, Python 3.10+.
+| Command       | Python       | Builds with |
+|---------------|--------------|-------------|
+| `vivado-jobs` | `VivadoJobs` | Vivado in a local Docker container ([vivado-on-silicon-mac](https://github.com/ichi4096/vivado-on-silicon-mac)) |
+| `oss-jobs`    | `OssJobs`    | openXC7 and OSS CAD Suite, installed by [devenv](https://devenv.sh) |
+
+Also parsers for their reports and a reader for bitstreams.
+
+**Requirements:** uv, Python 3.10+. For Vivado: Mac with Apple silicon, Docker Desktop (at least
+8 GB memory), vivado-on-silicon-mac with Vivado (tested: 2024.1).
 
 ## Installation
 
-    uv add --dev "git+ssh://git@github.com/AErbsloeh/vivado_build_server"   # in a repository
-    uv tool install --editable path/to/vivado_build_server                  # or only the command
+    uv add --dev "git+ssh://git@github.com/AErbsloeh/fpga_build_tools"   # in a repository
+    uv tool install --editable path/to/fpga_build_tools                  # or only the commands
 
-Update in a repository: `uv lock --upgrade-package vivado-build-server && uv sync`
+Update in a repository: `uv lock --upgrade-package fpga-build-tools && uv sync`
 
-A fixed release: append the tag to the address, e.g. `...vivado_build_server@v0.1.0`.
+A fixed release: append the tag to the address, e.g. `...fpga_build_tools@v0.1.0`.
+uv can only install from Git repositories with SHA-1 objects.
 
-## Usage
+## Vivado
 
-    uv run vivado-docker start                               # container and runner
-    uv run vivado-docker submit my_net build/my_net MY_NET   # NAME SOURCE_FOLDER TOP
-    uv run vivado-docker status
-    uv run vivado-docker fetch my_net build/vivado/my_net    # reports, log, checkpoints, bitstream
-    uv run vivado-docker stop
+    uv run vivado-jobs start                               # container and runner
+    uv run vivado-jobs submit my_net build/my_net MY_NET   # NAME SOURCE_FOLDER TOP
+    uv run vivado-jobs status
+    uv run vivado-jobs fetch my_net build/vivado/my_net    # reports, log, checkpoints, bitstream
+    uv run vivado-jobs stop
 
 | Command                         | What it does |
 |---------------------------------|--------------|
@@ -51,50 +57,78 @@ Options of `submit`:
 Keys: `STOP=synth` (synthesis only), `NUM_JOBS` (threads, 4), `STACK_MB` (Vivado stack size),
 `TIMEOUT_MIN` (kill after N minutes), `NET_CELL` (extra utilization report of this instance).
 
-## Settings
+### Settings
 
 `VIVADO_HOME` is the folder of vivado-on-silicon-mac, it holds Vivado and `jobs/`. Highest priority
 first:
 
-1. `VivadoDocker(home=...)` (Python)
+1. `VivadoJobs(home=...)` (Python)
 2. environment variable, e.g. `env.VIVADO_HOME` in `devenv.local.nix`
-3. `vivado.config.sh` of the project (`vivado-docker init`), searched from the current folder upwards
+3. `vivado.config.sh` of the project (`vivado-jobs init`), searched from the current folder upwards
 4. `~/vivado-on-silicon-mac-main`
 
 After changing it: `stop --container`, then `start`.
 
-## Python
+### Python
 
-    from vivado_build_server import VivadoDocker
+    from fpga_build_tools import VivadoJobs
 
-    docker = VivadoDocker()
-    docker.start().wait()
-    docker.submit("my_net", "build/my_net", "MY_NET", period=8.0, STOP="synth")
-    print(docker.job_status("my_net"))   # submitted, running, done, failed ..., stopped
-    docker.fetch("my_net", "build/vivado/my_net")
+    jobs = VivadoJobs()
+    jobs.start().wait()
+    jobs.submit("my_net", "build/my_net", "MY_NET", period=8.0, STOP="synth")
+    print(jobs.job_status("my_net"))   # submitted, running, done, failed ..., stopped
+    jobs.fetch("my_net", "build/vivado/my_net")
 
 ## Open source tools
 
-openXC7 (AMD 7 series) and the OSS CAD Suite (Lattice iCE40UP5K, GateMate CCGM1A1) instead of
-Vivado, needs [devenv](https://devenv.sh) in the project.
+openXC7 (AMD 7 series) and the OSS CAD Suite (Lattice iCE40UP5K, GateMate CCGM1A1), needs
+[devenv](https://devenv.sh) in the project.
 
-    uv run oss-cad init          # or copy_oss_cad_scripts() in Python
+    uv run oss-jobs init          # or copy_oss_cad_scripts() in Python
     devenv shell
-    download_oss_cad             # once, needed for yosys and the Lattice/GateMate tools
-    make bitstream               # also: synthesize, flash, clean
+    download_oss_cad              # once, needed for yosys and the Lattice/GateMate tools
 
-`oss-cad init` copies `Makefile`, `fpga.nix`, `devenv.nix`, `devenv.yaml` and `scripts/*.mk` into the
-project (folder with `pyproject.toml`). The scripts are updated on every call, the other files only
-copied if missing. With an own `devenv.nix` the command says what to add.
+`init` copies `Makefile`, `fpga.nix`, `devenv.nix`, `devenv.yaml` and `scripts/*.mk` into the project
+(folder with `pyproject.toml`). The scripts are updated on every call, the other files only copied if
+missing. With an own `devenv.nix` the command says what to add. Add `oss-cad-suite/` to `.gitignore`
+if the suite is installed into the project.
+
+### One design: make
 
 Set `DEVICE`, `PACKAGE`, `TOP` and `FREQ` in the `Makefile`. Sources in `designs/` (with `io.xdc`,
-`io.pcf` or `io.ccf`), results in `build/oss_cad/` (timing in `*_timing.rpt`). Add `oss-cad-suite/` to `.gitignore` if the suite
-is installed into the project.
+`io.pcf` or `io.ccf`), results in `build/oss_cad/` (timing in `*_timing.rpt`).
+
+    make bitstream                # also: synthesize, flash, clean
+
+### Several builds: oss-jobs
+
+    uv run oss-jobs start                                     # in the devenv shell
+    uv run oss-jobs submit my_net build/my_net MY_NET         # NAME SOURCE_FOLDER TOP
+    uv run oss-jobs status
+    uv run oss-jobs fetch my_net build/results/my_net
+    uv run oss-jobs stop
+
+The commands work like those of `vivado-jobs`, `warnings` shows the warnings and errors of yosys and
+nextpnr. The `Makefile` of the project is not used for jobs. The constraints belong into the source folder, Verilog and SystemVerilog only.
+
+| Option of `submit`   | Default | Meaning |
+|----------------------|---------|---------|
+| `--device DEVICE`    | `UP5K`  | `UP5K`, `CCGM1A1` or `AMD` |
+| `--package PACKAGE`  | `sg48`  | Package of the UP5K, for AMD the part, e.g. `xc7s50ftgb196-1` |
+| `--freq MHZ`         | `25`    | Target frequency |
+| `--option KEY=VALUE` |         | `STOP=synth` (synthesis only), `TIMEOUT_MIN` |
+
+Jobs are in `build/oss_jobs/` of the project (or `OSS_JOBS_DIR`), so every repository has its own
+queue and runner. The runner uses the tools of the shell which started it: after a change of the
+devenv run `start --restart`.
+
+In Python: `OssJobs().submit("my_net", "build/my_net", "MY_NET", device="AMD",
+package="xc7s50ftgb196-1", freq=100)`.
 
 ## Reports and bitstream
 
-    from vivado_build_server import BitstreamReader
-    from vivado_build_server.reports import NextpnrMetrics, VivadoMetrics
+    from fpga_build_tools import BitstreamReader
+    from fpga_build_tools.reports import NextpnrMetrics, VivadoMetrics
 
     vivado = VivadoMetrics.from_rpt(Path("build/vivado/my_net"))    # folder filled by fetch
     print(vivado.timing.wns, vivado.utilization.slice_luts_used)
@@ -104,11 +138,11 @@ is installed into the project.
 
 `VivadoMetrics` needs timing, utilization and power report of the implementation (not for
 `STOP=synth`). Vendors of `BitstreamReader`: `amd`, `lattice`, `cologne_chip`. Writers for binary,
-text and C header are in `vivado_build_server.bitstream`.
+text and C header are in `fpga_build_tools.bitstream`.
 
 ## Several repositories
 
-They share container and `jobs/`: use unique job names, `clear` without a name, `stop` and
+For Vivado they share container and `jobs/`: use unique job names, `clear` without a name, `stop` and
 `start --restart` also affect the jobs of other repositories. Use the same package version
 everywhere, because `start` and `submit` copy `runner.sh` and `build.tcl` to `jobs/`.
 
@@ -117,7 +151,7 @@ everywhere, because `start` and `submit` copy `runner.sh` and `build.tcl` to `jo
 With [devenv](https://devenv.sh): `devenv shell`, then `run_all_checks` (ruff, shellcheck, alejandra,
 pytest, package build) or `fix_all` (formatting). Without devenv: `uv run pytest`. The CI uses only
 uv on Ubuntu and runs everything except alejandra. The tests use stand-ins for
-Docker and Vivado, `build.tcl` and the real container are not tested.
+Docker, Vivado and the FPGA tools. `build.tcl`, the real container and real builds are not tested.
 
 ## Release
 
@@ -129,10 +163,12 @@ new tag `vX.Y.Z` on `main`, the workflow `release.yml` then builds the package a
 | Observation | Remedy |
 |-------------|--------|
 | `runner: not running` or last sign older than 1 min | `start`, if that is refused `start --restart` |
-| `runner did not start` | `VIVADO_HOME` has changed: `stop --container`, then `start` |
+| `runner did not start` | Vivado: `VIVADO_HOME` has changed, `stop --container`, then `start` |
+| `yosys not found` | Run `oss-jobs start` in the devenv shell |
 | Package was updated | `start --restart` loads the new runner |
 | Exit code 137, Docker disappears | Out of memory, raise the memory of Docker Desktop |
 | Exit code 134 | Job folder was deleted or overwritten while Vivado was running |
 | Crash in `GLogicBddToGate::createMux` | Huge constant ROM, use block RAM |
 
-Details of a failed job: `out/vivado.log` and `out/runner.log` (`fetch`).
+Details of a failed job (`fetch`): `runner.log` and `vivado.log`, for `oss-jobs` also
+`synth/*.log` and `*_util_impl.rpt`.

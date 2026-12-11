@@ -1,12 +1,10 @@
 #!/bin/bash
-# Deletes job folders. A running job is not deleted (deleting kills Vivado), use stop.sh first.
+# Deletes job folders. A running job is not deleted, use stop first.
 # Option NAME: only the jobs whose name matches NAME (pattern with *, e.g. "mnist_run_00_*").
-# Without NAME all jobs are deleted.
-source "$(cd "$(dirname "$0")" && pwd)/config.sh"
-home=$VIVADO_HOME
-jobs=$home/jobs
+# Without NAME all jobs are deleted. Other folders in JOBS_DIR are not touched.
+jobs=${JOBS_DIR:?}
 for job in "$jobs"/${1:-*}/; do
-    [ -d "$job" ] || continue
+    [ -f "${job}STATUS" ] || [ -f "${job}job.env" ] || continue
     if [ "$(cat "${job}STATUS" 2> /dev/null)" = "running" ]; then
         echo "skipped $(basename "$job") (running)"
     else

@@ -12,10 +12,7 @@ from pathlib import Path
 
 import pytest
 
-import vivado_build_server
-
-SCRIPTS = Path(vivado_build_server.__file__).resolve().parent / "scripts"
-CLI = Path(sys.executable).parent / "vivado-docker"
+CLI = Path(sys.executable).parent / "vivado-jobs"
 
 # The "container" is a local process which works in the folder $FAKE_MOUNT. Only the
 # patterns for the runner are passed on, so no other process of the machine is touched.

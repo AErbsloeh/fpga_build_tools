@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from vivado_build_server.reports.oss_cad import (
+from fpga_build_tools.reports.oss_cad import (
     NextpnrMetrics,
     NextpnrTimingSummary,
     NextpnrUtilizationEntry,

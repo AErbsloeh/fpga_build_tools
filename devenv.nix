@@ -34,7 +34,7 @@ in {
   tasks = {
     "check:python-lint".exec = "${uv_run} ruff check";
     "check:formatting".exec = "${uv_run} ruff format --check";
-    "check:shell-lint".exec = "${shellcheck_run} --severity=warning src/vivado_build_server/scripts/*.sh";
+    "check:shell-lint".exec = "${shellcheck_run} --severity=warning src/fpga_build_tools/scripts/*/*.sh";
     "check:nix-lint".exec = "${alej_run} -c .";
     "check:tests" = {
       showOutput = true;

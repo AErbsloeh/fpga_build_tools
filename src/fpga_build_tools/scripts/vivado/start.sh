@@ -32,14 +32,16 @@ if [ -z "$restart" ] && docker exec vivado_container pgrep -f runner.sh > /dev/n
         exit 0
     fi
     echo "a runner is running in the container, but it does not report in $jobs."
-    echo "If VIVADO_HOME has changed, run 'vivado-docker stop --container', otherwise 'start --restart'."
+    echo "If VIVADO_HOME has changed, run 'vivado-jobs stop --container', otherwise 'start --restart'."
     exit 1
 fi
 # stop what is left, jobs which were running are marked as stopped
 bash "$here/stop.sh" | grep '^stopped '
 cp "$here/build.tcl" "$jobs/"
-cp "$here/runner.sh" "$jobs/runner.sh.new"
-mv "$jobs/runner.sh.new" "$jobs/runner.sh"
+for file in "$here/../common/runner.sh" "$here/tool.sh"; do
+    cp "$file" "$jobs/$(basename "$file").new"
+    mv "$jobs/$(basename "$file").new" "$jobs/$(basename "$file")"
+done
 docker exec -d -u user vivado_container bash /home/user/jobs/runner.sh
 for _ in $(seq 10); do
     if [ -f "$jobs/runner.alive" ]; then
@@ -48,5 +50,5 @@ for _ in $(seq 10); do
     fi
     sleep 1
 done
-echo "runner did not start. If VIVADO_HOME has changed, run 'vivado-docker stop --container' first."
+echo "runner did not start. If VIVADO_HOME has changed, run 'vivado-jobs stop --container' first."
 exit 1

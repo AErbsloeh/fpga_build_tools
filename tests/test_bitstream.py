@@ -1,6 +1,6 @@
 import pytest
 
-from vivado_build_server.bitstream import (
+from fpga_build_tools.bitstream import (
     BitstreamReader,
     write_bitstream_into_cheader,
     write_into_bitstream_file,

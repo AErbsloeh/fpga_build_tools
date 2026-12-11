@@ -4,15 +4,19 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
+COMMON_DIR="$SCRIPT_DIR/../common"
+
 # Load configuration
 source "$SCRIPT_DIR/config.sh"
+source "$COMMON_DIR/cli.sh"
+export JOBS_DIR="$VIVADO_HOME/jobs"
 
 usage() {
     cat <<'EOF'
-Vivado Docker CLI
+Vivado jobs in a local Docker container
 
 Usage:
-  vivado-docker <command> [arguments]
+  vivado-jobs <command> [arguments]
 
 Commands:
 
@@ -59,22 +63,22 @@ Commands:
 
 Examples:
 
-  vivado-docker start
-  vivado-docker status
-  vivado-docker status my_net
+  vivado-jobs start
+  vivado-jobs status
+  vivado-jobs status my_net
 
-  vivado-docker submit my_net build/my_net NET
-  vivado-docker submit my_net build/my_net NET --mode full --period 8.0
+  vivado-jobs submit my_net build/my_net NET
+  vivado-jobs submit my_net build/my_net NET --mode full --period 8.0
 
-  vivado-docker warnings my_net
-  vivado-docker warnings my_net --critical
+  vivado-jobs warnings my_net
+  vivado-jobs warnings my_net --critical
 
-  vivado-docker fetch my_net build/reports/my_net
+  vivado-jobs fetch my_net build/reports/my_net
 
-  vivado-docker clear my_net
-  vivado-docker clear '*'
+  vivado-jobs clear my_net
+  vivado-jobs clear '*'
 
-  vivado-docker stop --container
+  vivado-jobs stop --container
 
 EOF
 }
@@ -101,7 +105,7 @@ case "$COMMAND" in
         fi
 
         cat > vivado.config.sh <<'EOF'
-# Project settings of vivado-docker. An environment variable VIVADO_HOME has priority.
+# Project settings of vivado-jobs. An environment variable VIVADO_HOME has priority.
 # VIVADO_HOME: folder of vivado-on-silicon-mac-main (contains the folder jobs)
 VIVADO_HOME="$HOME/vivado-on-silicon-mac-main"
 EOF
@@ -122,6 +126,7 @@ EOF
             exit 1
         fi
 
+        check_job_name "$1"
         name="$1"
         source_dir="$2"
         top="$3"
@@ -168,35 +173,6 @@ EOF
             ${options[@]+"${options[@]}"}
         ;;
 
-    status)
-        name="${1:-*}"
-        exec bash "$SCRIPT_DIR/status.sh" "$name"
-        ;;
-
-    job-status)
-        if [[ $# -lt 1 ]]; then
-            echo "Error: job-status requires <name>"
-            exit 1
-        fi
-
-        file="$VIVADO_HOME/jobs/$1/STATUS"
-
-        if [[ -f "$file" ]]; then
-            cat "$file"
-        else
-            echo "missing"
-        fi
-        ;;
-
-    fetch)
-        if [[ $# -lt 2 ]]; then
-            echo "Error: fetch requires <name> <destination>"
-            exit 1
-        fi
-
-        exec bash "$SCRIPT_DIR/fetch.sh" "$@"
-        ;;
-
     warnings)
         if [[ $# -lt 1 ]]; then
             echo "Error: warnings requires <name>"
@@ -215,9 +191,8 @@ EOF
         exec bash "$SCRIPT_DIR/warnings.sh" "$name" ${critical[@]+"${critical[@]}"}
         ;;
 
-    clear)
-        name="${1:-*}"
-        exec bash "$SCRIPT_DIR/clear.sh" "$name"
+    status | job-status | fetch | clear)
+        common_command "$COMMAND" "$@"
         ;;
 
     *)

@@ -16,8 +16,10 @@ home=$VIVADO_HOME
 here=$(dirname -- "$(readlink -f "$0")")
 mkdir -p "$home/jobs"
 cp "$here/build.tcl" "$home/jobs/"
-cp "$here/runner.sh" "$home/jobs/runner.sh.new"
-mv "$home/jobs/runner.sh.new" "$home/jobs/runner.sh"
+for file in "$here/../common/runner.sh" "$here/tool.sh"; do
+    cp "$file" "$home/jobs/$(basename "$file").new"
+    mv "$home/jobs/$(basename "$file").new" "$home/jobs/$(basename "$file")"
+done
 job=$home/jobs/$name
 if [ "$(cat "$job/STATUS" 2>/dev/null)" = "running" ]; then
     echo "$name is running and not submitted again"
