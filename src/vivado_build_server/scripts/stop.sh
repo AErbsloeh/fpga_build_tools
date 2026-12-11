@@ -8,7 +8,11 @@ jobs=$home/jobs
 if docker ps --format '{{.Names}}' 2> /dev/null | grep -qx vivado_container; then
     docker exec vivado_container pkill -f runner.sh
     docker exec vivado_container pkill -f vivado
-    sleep 2
+    # the runner ends only after its current sleep (up to 5 s)
+    for _ in $(seq 15); do
+        docker exec vivado_container pgrep -f runner.sh > /dev/null || break
+        sleep 1
+    done
     echo "runner and Vivado stopped"
 else
     echo "container vivado_container is not running"

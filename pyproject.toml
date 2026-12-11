@@ -1,0 +1,13 @@
+[project]
+name = "vivado-build-server"
+version = "0.1.0"
+description = "Synthesis with Vivado in a local Docker container"
+readme = "README.md"
+requires-python = ">=3.10"
+
+[project.scripts]
+vivado-docker = "vivado_build_server.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
