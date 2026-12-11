@@ -98,6 +98,7 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("CHIPDB_DIR", str(chipdb))
     monkeypatch.setenv("FAKE_PIDS", str(tmp_path / "slow.pid"))
     monkeypatch.delenv("OSS_JOBS_DIR", raising=False)
+    monkeypatch.setenv("RUNNER_POLL", "0.2")
     monkeypatch.chdir(root)
 
     box = Project(root)

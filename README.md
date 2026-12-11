@@ -19,8 +19,7 @@ Also parsers for their reports and a reader for bitstreams.
 
 Update in a repository: `uv lock --upgrade-package fpga-build-tools && uv sync`
 
-A fixed release: append the tag to the address, e.g. `...fpga_build_tools@v0.1.0`.
-uv can only install from Git repositories with SHA-1 objects.
+A fixed release: append the tag to the address, e.g. `...fpga_build_tools@v0.1.1`.
 
 ## Vivado
 

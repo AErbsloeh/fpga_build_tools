@@ -114,6 +114,7 @@ def sandbox(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("FAKE_MOUNT", str(box.home))
     monkeypatch.setenv("RUNNER_PATTERN", box.runner_pattern())
     monkeypatch.setenv("VIVADO_BIN", str(fake_bin / "vivado"))
+    monkeypatch.setenv("RUNNER_POLL", "0.2")
     monkeypatch.chdir(box.project)
 
     yield box

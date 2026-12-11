@@ -41,7 +41,7 @@ while true; do
         fi
     done
     if [ -z "$job" ]; then
-        sleep 5
+        sleep "${RUNNER_POLL:-5}"
         continue
     fi
     rm -f "$job/READY" "$job/DONE" "$job/FAILED"
@@ -64,7 +64,7 @@ while true; do
     job_pid=$!
     while kill -0 "$job_pid" 2>/dev/null; do
         date +%s > "$jobs_dir/runner.alive"
-        sleep 5
+        sleep "${RUNNER_POLL:-5}"
     done
     wait "$job_pid"
     code=$?
