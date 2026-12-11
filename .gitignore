@@ -3,3 +3,8 @@
 __pycache__/
 .venv/
 dist/
+.devenv*
+.direnv/
+devenv.local.*
+.pytest_cache/
+.ruff_cache/

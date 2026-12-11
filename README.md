@@ -14,6 +14,8 @@ vivado-on-silicon-mac with Vivado (tested: 2024.1), uv, Python 3.10+.
 
 Update in a repository: `uv lock --upgrade-package vivado-build-server && uv sync`
 
+A fixed release: append the tag to the address, e.g. `...vivado_build_server@v0.1.0`.
+
 ## Usage
 
     uv run vivado-docker start                               # container and runner
@@ -76,6 +78,18 @@ After changing it: `stop --container`, then `start`.
 They share container and `jobs/`: use unique job names, `clear` without a name, `stop` and
 `start --restart` also affect the jobs of other repositories. Use the same package version
 everywhere, because `start` and `submit` copy `runner.sh` and `build.tcl` to `jobs/`.
+
+## Development
+
+With [devenv](https://devenv.sh): `devenv shell`, then `run_all_checks` (ruff, shellcheck, alejandra,
+pytest, package build) or `fix_all` (formatting). Without devenv: `uv run pytest`. The CI uses only
+uv and runs everything except alejandra, the tests on Linux and macOS. The tests use stand-ins for
+Docker and Vivado, `build.tcl` and the real container are not tested.
+
+## Release
+
+The version comes from the Git tag, there is no number to edit. Publish a release on GitHub with a
+new tag `vX.Y.Z` on `main`, the workflow `release.yml` then builds the package and attaches it.
 
 ## Problems
 

@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Settings of the scripts in this folder. Priority: environment variable, vivado.config.sh of the
 # project (searched from the current folder upwards), default.
 # VIVADO_HOME: folder of vivado-on-silicon-mac-main (contains the folder jobs)

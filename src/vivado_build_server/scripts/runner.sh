@@ -1,6 +1,7 @@
 #!/bin/bash
 jobs_dir=$(dirname -- "$(readlink -nf "$0")")
-vivado=$(ls -d /home/user/Xilinx/Vivado/*/bin/vivado | tail -1)
+# VIVADO_BIN replaces the installation in the container (used by the tests)
+vivado=${VIVADO_BIN:-$(ls -d /home/user/Xilinx/Vivado/*/bin/vivado | tail -1)}
 
 export HOME=/home/user
 export LD_PRELOAD="/lib/x86_64-linux-gnu/libudev.so.1 /lib/x86_64-linux-gnu/libselinux.so.1 /lib/x86_64-linux-gnu/libz.so.1 /lib/x86_64-linux-gnu/libgdk-x11-2.0.so.0"
@@ -37,7 +38,7 @@ while true; do
         source "$job/job.env"
         set +a
         export SRCS_DIR="$job/srcs" OUT_DIR="$job/out"
-        cd "$job/work"
+        cd "$job/work" || exit 1
         limit=()
         [ -n "$TIMEOUT_MIN" ] && limit=(timeout -s KILL "${TIMEOUT_MIN}m")
         "${limit[@]}" "$vivado" -mode batch -source "$jobs_dir/build.tcl" \
@@ -52,7 +53,7 @@ while true; do
     code=$?
     limit_min=$(grep -s '^TIMEOUT_MIN=' "$job/job.env" | cut -d= -f2)
     if [ $code -eq 0 ]; then
-        echo done > "$job/STATUS"
+        echo "done" > "$job/STATUS"
         touch "$job/DONE"
     elif [ -n "$limit_min" ] && { [ $code -eq 137 ] || [ $code -eq 124 ]; }; then
         echo "timeout after $limit_min min" > "$job/STATUS"

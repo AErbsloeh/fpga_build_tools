@@ -1,4 +1,3 @@
-
 """
 Python access to the Vivado Docker CLI (scripts/vivado_client.sh).
 
@@ -15,8 +14,16 @@ import subprocess
 from pathlib import Path
 
 
-class VivadoDocker:
+def get_path_to_project() -> Path:
+    """Getting the path to the project templates
+    :return:    String with path"""
+    for folder in (Path.cwd(), *Path.cwd().parents):
+        if (folder / "pyproject.toml").is_file():
+            return folder.resolve().absolute()
+    raise FileNotFoundError(f"no pyproject.toml in {Path.cwd()} or above")
 
+
+class VivadoDocker:
     def __init__(self, home: str | Path | None = None) -> None:
         """
         :param home: Folder of the Docker setup with the folder jobs.
@@ -45,10 +52,7 @@ class VivadoDocker:
 
     def stop(self, container: bool = False) -> None:
         """Stops the runner and Vivado."""
-        self._run(
-            "stop",
-            *(["--container"] if container else [])
-        )
+        self._run("stop", *(["--container"] if container else []))
 
     def submit(
         self,
@@ -66,10 +70,14 @@ class VivadoDocker:
             name,
             str(source),
             top,
-            "--part", part,
-            "--period", str(period),
-            "--mode", mode,
-            "--clock-port", clock_port,
+            "--part",
+            part,
+            "--period",
+            str(period),
+            "--mode",
+            mode,
+            "--clock-port",
+            clock_port,
         ]
 
         for key, value in options.items():
@@ -92,11 +100,7 @@ class VivadoDocker:
 
     def warnings(self, name: str, critical: bool = False) -> str:
         """Returns Vivado warnings of a job."""
-        return self._run(
-            "warnings",
-            name,
-            *(["--critical"] if critical else [])
-        ).stdout
+        return self._run("warnings", name, *(["--critical"] if critical else [])).stdout
 
     def clear(self, name: str = "*") -> str:
         """Deletes job folders."""
