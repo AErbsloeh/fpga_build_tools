@@ -1,10 +1,16 @@
+from enum import IntEnum
 from pathlib import Path
 
 
-class BitstreamReader:
-    """Reading the content of bitstream files of different FPGA vendors as bytes, e.g. for writing them into the flash of the FPGA"""
+class BitstreamVendor(IntEnum):
+    AMD = 0x00
+    LATTICE = 0x01
+    CCGM = 0x02
 
-    VENDORS = ("amd", "lattice", "cologne_chip")
+
+class BitstreamReader:
+    """Reading bitstream files of different FPGA vendors as bytes"""
+
     AMD_PADDING = b"\xff" * 12
     AMD_SYNC_WORD = b"\xaa\x99\x55\x66"
 
@@ -23,13 +29,12 @@ class BitstreamReader:
         return data
 
     @classmethod
-    def read_amd(
+    def _read_amd(
         cls, path_to_bitstream_file: Path | str, remove_header: bool = True
     ) -> bytes:
-        """Reading the content of a bitstream file (*.bit, *.bin) compiled from AMD Vivado for AMD FPGAs
-        :param path_to_bitstream_file:      Path to the bitstream file (*.bin without header needs `write_bitstream -bin_file`)
-        :param remove_header:               Boolean for removing the header information of the *.bit file (everything before the padding words)
-        :return:                            Byte array with flash content
+        """Reading an AMD bitstream (*.bit, *.bin)
+        :param path_to_bitstream_file:  Path to the file
+        :param remove_header:           Remove the header of a *.bit file
         """
         data = cls._read_file(path_to_bitstream_file, (".bin", ".bit"), "AMD Vivado")
         if not remove_header:
@@ -47,22 +52,15 @@ class BitstreamReader:
         return data[pos_padding:]
 
     @classmethod
-    def read_lattice(cls, path_to_bitstream_file: Path | str) -> bytes:
-        """Reading the content of a bitstream file (*.bin) compiled for Lattice FPGAs
-        :param path_to_bitstream_file:      Path to the bitstream file
-        :return:                            Byte array with flash content
-        """
+    def _read_lattice(cls, path_to_bitstream_file: Path | str) -> bytes:
+        """Reading a Lattice bitstream (*.bin)"""
         return cls._read_file(
             path_to_bitstream_file, (".bin",), "binary format of Lattice"
         )
 
     @classmethod
-    def read_cologne_chip(cls, path_to_bitstream_file: Path | str) -> bytes:
-        """Reading the content of a bitstream file (*.bit, e.g. design_00.cfg.bit) compiled for Cologne Chip GateMate FPGAs
-        The binary file is created by `gmpack --bit`, the ASCII file (*.cfg) is not a valid content for the flash
-        :param path_to_bitstream_file:      Path to the bitstream file
-        :return:                            Byte array with flash content
-        """
+    def _read_cologne_chip(cls, path_to_bitstream_file: Path | str) -> bytes:
+        """Reading a Cologne Chip GateMate bitstream (*.bit of `gmpack --bit`, not *.cfg)"""
         return cls._read_file(
             path_to_bitstream_file,
             (".bit",),
@@ -70,23 +68,30 @@ class BitstreamReader:
         )
 
     @classmethod
-    def read(cls, vendor: str, path_to_bitstream_file: Path | str, **kwargs) -> bytes:
-        """Reading the content of a bitstream file of the selected FPGA vendor
-        :param vendor:                      String with the vendor of the FPGA: "amd", "lattice" or "cologne_chip"
-        :param path_to_bitstream_file:      Path to the bitstream file
-        :param kwargs:                      Further options of the reader of the vendor (e.g. remove_header for AMD)
-        :return:                            Byte array with flash content
+    def read(
+        cls, vendor: BitstreamVendor | str, path_to_bitstream_file: Path | str, **kwargs
+    ) -> bytes:
+        """Reading a bitstream file as flash content
+        :param vendor:                  BitstreamVendor or its name: "amd", "lattice" or "ccgm"
+        :param path_to_bitstream_file:  AMD: *.bit or *.bin, Lattice: *.bin, GateMate: *.bit of `gmpack --bit`
+        :param kwargs:                  AMD only: remove_header=False keeps the header of a *.bit file
+        :return:                        Content of the flash
         """
         readers = {
-            "amd": cls.read_amd,
-            "lattice": cls.read_lattice,
-            "cologne_chip": cls.read_cologne_chip,
+            BitstreamVendor.AMD: cls._read_amd,
+            BitstreamVendor.LATTICE: cls._read_lattice,
+            BitstreamVendor.CCGM: cls._read_cologne_chip,
         }
-        if vendor not in readers:
+        key = (
+            BitstreamVendor.__members__.get(vendor.upper())
+            if isinstance(vendor, str)
+            else vendor
+        )
+        if key not in readers:
             raise ValueError(
-                f"Unknown FPGA vendor '{vendor}', use one of {cls.VENDORS}"
+                f"Unknown FPGA vendor '{vendor}', use one of {list(BitstreamVendor)}"
             )
-        return readers[vendor](path_to_bitstream_file, **kwargs)
+        return readers[key](path_to_bitstream_file, **kwargs)
 
 
 def write_into_bitstream_file(path_to_file: Path, data: bytes) -> None:

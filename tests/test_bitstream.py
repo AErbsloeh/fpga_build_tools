@@ -2,6 +2,7 @@ import pytest
 
 from fpga_build_tools.bitstream import (
     BitstreamReader,
+    BitstreamVendor,
     write_bitstream_into_cheader,
     write_into_bitstream_file,
     write_into_bitstream_text,
@@ -25,35 +26,40 @@ def test_amd_bit_file_header_is_removed(tmp_path):
     header = b"\x00\x09\x0f\xf0\x0f\xf0\x0f\xf0\x0f\xf0\x00\x01a\x00\x0adesign;UTF\x00e\x00\x00\x00\x60"
     path = _write(tmp_path, "design.bit", header + PAYLOAD)
 
-    assert BitstreamReader.read_amd(path) == PAYLOAD
-    assert BitstreamReader.read_amd(path, remove_header=False) == header + PAYLOAD
+    assert BitstreamReader.read(BitstreamVendor.AMD, path) == PAYLOAD
+    assert (
+        BitstreamReader.read(BitstreamVendor.AMD, path, remove_header=False)
+        == header + PAYLOAD
+    )
 
 
 def test_amd_bin_file_stays_unchanged(tmp_path):
     path = _write(tmp_path, "design.bin", PAYLOAD)
 
-    assert BitstreamReader.read_amd(str(path)) == PAYLOAD
+    assert BitstreamReader.read(BitstreamVendor.AMD, str(path)) == PAYLOAD
 
 
 def test_amd_rejects_files_without_padding_or_sync_word(tmp_path):
     with pytest.raises(ValueError, match="padding"):
-        BitstreamReader.read_amd(_write(tmp_path, "a.bit", b"\x01" * 100))
+        BitstreamReader.read(
+            BitstreamVendor.AMD, _write(tmp_path, "a.bit", b"\x01" * 100)
+        )
     with pytest.raises(ValueError, match="Sync word"):
-        BitstreamReader.read_amd(
-            _write(tmp_path, "b.bit", b"\xff" * 32 + b"\x01" * 100)
+        BitstreamReader.read(
+            BitstreamVendor.AMD, _write(tmp_path, "b.bit", b"\xff" * 32 + b"\x01" * 100)
         )
 
 
 def test_lattice_accepts_only_bin_files(tmp_path):
     assert (
-        BitstreamReader.read_lattice(
-            _write(tmp_path, "design.bin", b"\x7e\xaa\x99\x7e")
+        BitstreamReader.read(
+            BitstreamVendor.LATTICE, _write(tmp_path, "design.bin", b"\x7e\xaa\x99\x7e")
         )
         == b"\x7e\xaa\x99\x7e"
     )
     with pytest.raises(ValueError, match="extension"):
-        BitstreamReader.read_lattice(
-            _write(tmp_path, "design.bit", b"\x7e\xaa\x99\x7e")
+        BitstreamReader.read(
+            BitstreamVendor.LATTICE, _write(tmp_path, "design.bit", b"\x7e\xaa\x99\x7e")
         )
 
 
@@ -61,28 +67,34 @@ def test_cologne_chip_accepts_binary_bit_file_but_not_the_ascii_cfg(tmp_path):
     content = bytes([0xD9, 0x01, 0xED, 0x00])
 
     assert (
-        BitstreamReader.read_cologne_chip(_write(tmp_path, "blink_00.cfg.bit", content))
+        BitstreamReader.read(
+            BitstreamVendor.CCGM, _write(tmp_path, "blink_00.cfg.bit", content)
+        )
         == content
     )
     with pytest.raises(ValueError, match="ASCII"):
-        BitstreamReader.read_cologne_chip(
-            _write(tmp_path, "blink_00.cfg", b"D9 01 ED 00\n")
+        BitstreamReader.read(
+            BitstreamVendor.CCGM, _write(tmp_path, "blink_00.cfg", b"D9 01 ED 00\n")
         )
 
 
 def test_empty_files_are_rejected(tmp_path):
     with pytest.raises(ValueError, match="empty"):
-        BitstreamReader.read_lattice(_write(tmp_path, "design.bin", b""))
+        BitstreamReader.read(
+            BitstreamVendor.LATTICE, _write(tmp_path, "design.bin", b"")
+        )
 
 
-def test_read_selects_the_reader_of_the_vendor(tmp_path):
+@pytest.mark.parametrize("vendor", ["amd", "AMD", "lattice", BitstreamVendor.LATTICE])
+def test_read_accepts_enum_and_name_of_the_vendor(tmp_path, vendor):
     path = _write(tmp_path, "design.bin", PAYLOAD)
 
-    assert BitstreamReader.read("amd", path) == PAYLOAD
-    assert BitstreamReader.read("lattice", path) == PAYLOAD
-    assert BitstreamReader.read("amd", path, remove_header=False) == PAYLOAD
-    with pytest.raises(ValueError, match="Unknown FPGA vendor"):
-        BitstreamReader.read("xilinx", path)
+    assert BitstreamReader.read(vendor, path) == PAYLOAD
+
+
+def test_read_rejects_an_unknown_vendor(tmp_path):
+    with pytest.raises(ValueError, match="vendor"):
+        BitstreamReader.read("xilinx", _write(tmp_path, "design.bin", PAYLOAD))
 
 
 def test_write_binary_file(tmp_path):
