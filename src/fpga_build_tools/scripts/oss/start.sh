@@ -1,6 +1,7 @@
 #!/bin/bash
 # Starts the runner in the background: start.sh [--restart]
-# It uses the tools of the shell it is started from, so start it in the devenv shell.
+# It uses the OSS CAD Suite in ~/oss-cad-suite, or the one which is already on the PATH. openXC7
+# (AMD) is only available in the devenv shell.
 case "$1" in
     "") restart="" ;;
     --restart) restart=1 ;;
@@ -8,9 +9,13 @@ case "$1" in
 esac
 here=$(cd "$(dirname "$0")" && pwd)
 source "$here/config.sh"
+case ":$PATH:" in
+    */oss-cad-suite/bin:*) ;;
+    *) [ -d "$HOME/oss-cad-suite/bin" ] && export PATH="$HOME/oss-cad-suite/bin:$PATH" ;;
+esac
 for tool in make yosys; do
     if ! command -v "$tool" > /dev/null; then
-        echo "$tool not found: run 'oss-jobs start' in the devenv shell"
+        echo "$tool not found: install the OSS CAD Suite in ~/oss-cad-suite or run 'oss-jobs start' in the devenv shell"
         exit 1
     fi
 done

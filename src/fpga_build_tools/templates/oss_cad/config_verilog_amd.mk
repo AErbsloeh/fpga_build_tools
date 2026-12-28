@@ -22,8 +22,7 @@ XDC    := $(SRC_ROOT)/io.xdc
 
 HAVE_FPGA_AS := $(shell command -v fpga-as 2>/dev/null)
 
-VLOG_SRC = $(shell find $(SRC_ROOT)/ -type f \( -iname "*.v" -o -iname "*.sv" \) ! -iname "*_tb.v")
-CELLS_SYM := $(shell yosys-config --datdir)/xilinx/cells_sim.v
+CELLS_SYM = $(shell yosys-config --datdir)/xilinx/cells_sim.v
 
 $(CHIPDB):
 	mkdir -p $(CHIPDB_DIR)
@@ -34,11 +33,12 @@ $(CHIPDB):
 .PHONY: synthesize
 synthesize: $(BUILD_OUT)/synth/$(TOP).json $(BUILD_OUT)/synth/$(TOP).v
 
-$(BUILD_OUT)/synth/$(TOP).json $(BUILD_OUT)/synth/$(TOP).v: $(VLOG_SRC)
+$(BUILD_OUT)/synth/$(TOP).json $(BUILD_OUT)/synth/$(TOP).v: $(VLOG_SRC) $(VLOG_HDR) $(MEM_SRC)
 	mkdir -p $(BUILD_OUT)/synth
-	yosys \
+	$(LINK_MEM)
+	cd $(BUILD_OUT)/synth && yosys \
 	    -qql $(BUILD_OUT)/synth/$(TOP).log \
-	    -p 'read_verilog -sv $(VLOG_SRC); hierarchy -top $(TOP); synth_xilinx -flatten -abc9 -arch xc7 -top $(TOP); tee -o $(BUILD_OUT)/$(TOP)_util_sync.rpt stat -width; write_json $(BUILD_OUT)/synth/$(TOP).json; write_verilog $(BUILD_OUT)/synth/$(TOP).v;'
+	    -p 'read_verilog -sv -noautowire $(INCLUDE_FLAGS) $(VLOG_SRC); hierarchy -top $(TOP); synth_xilinx $(if $(filter 0,$(DSP)),-nodsp,) -flatten -abc9 -arch xc7 -top $(TOP); tee -o $(BUILD_OUT)/$(TOP)_util_sync.rpt stat -width; write_json $(BUILD_OUT)/synth/$(TOP).json; write_verilog $(BUILD_OUT)/synth/$(TOP).v;'
 
 $(BUILD_OUT)/impl/$(TOP).fasm: $(BUILD_OUT)/synth/$(TOP).json $(CHIPDB) $(XDC)
 	mkdir -p $(BUILD_OUT)/impl

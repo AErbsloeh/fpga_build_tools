@@ -1,7 +1,19 @@
 PRJ_ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/..)
 SRC_ROOT := $(PRJ_ROOT)/$(SRC_DIR)
 SCRIPTS_ROOT := $(PRJ_ROOT)/scripts
-BUILD_OUT := $(PRJ_ROOT)/build/oss_cad
+BUILD_OUT := $(PRJ_ROOT)/build
+
+# Sources without the testbenches, each folder with sources is an include folder
+VLOG_SRC := $(shell find $(SRC_ROOT)/ -type f \( -iname "*.v" -o -iname "*.sv" \) ! -iname "*_tb.v")
+VLOG_HDR := $(shell find $(SRC_ROOT)/ -type f \( -iname "*.vh" -o -iname "*.svh" \))
+INCLUDE_FLAGS := $(addprefix -I,$(sort $(dir $(VLOG_SRC) $(VLOG_HDR))))
+# Memory files are linked into the folder in which yosys runs, so $$readmemh("<name>.mem") finds them
+MEM_SRC := $(shell find $(SRC_ROOT)/ -type f \( -iname "*.mem" -o -iname "*.hex" \))
+LINK_MEM = $(if $(MEM_SRC),ln -sf $(MEM_SRC) $(BUILD_OUT)/synth/,)
+# Multiplications (*) use the DSP blocks, DSP=0 builds them with LUTs. Yosys ignores (* use_dsp *) for the
+# iCE40 and does not fall back to LUTs, if the FPGA has too few DSP blocks (UP5K: 8)
+DSP ?= 1
+
 ifeq ($(DEVICE),AMD)
     BITEXT := bit
 else
@@ -33,9 +45,10 @@ wave: $(BUILD_OUT)/sim/$(TOP).vcd
 flash: $(BUILD_OUT)/$(TOP).$(BITEXT)
 	openFPGALoader --cable dirtyJtag --reset --bitstream $(BUILD_OUT)/$(TOP).$(BITEXT)
 
+# Only the results of these scripts, build/ can hold other ones as well
 .PHONY: clean
 clean:
-	rm -rf $(BUILD_OUT)/*
+	rm -rf $(BUILD_OUT)/synth $(BUILD_OUT)/impl $(BUILD_OUT)/sim $(BUILD_OUT)/$(TOP).* $(BUILD_OUT)/$(TOP)_*
 
 .PHONY: print-device print-top print-bitext
 print-device:

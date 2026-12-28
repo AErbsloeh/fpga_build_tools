@@ -18,7 +18,7 @@ Commands:
       Copies Makefile, fpga.nix, devenv files and scripts/*.mk into the project.
 
   start [--restart]
-      Starts the runner (in the devenv shell). A running runner is left alone.
+      Starts the runner (AMD: in the devenv shell). A running runner is left alone.
       --restart stops runner and build first.
 
   stop
@@ -30,7 +30,8 @@ Commands:
       --device DEVICE      UP5K, CCGM1A1 or AMD (default: UP5K)
       --package PACKAGE    sg48 (default for UP5K), for AMD e.g. xc7s50ftgb196-1
       --freq MHZ           Target frequency (default: 25)
-      --option KEY=VALUE   STOP=synth (synthesis only), TIMEOUT_MIN=N
+      --option KEY=VALUE   STOP=synth (synthesis only), TIMEOUT_MIN=N,
+                           DSP=0 (multiplications in LUTs)
 
   status [name]
       Displays runner and job status.

@@ -89,13 +89,13 @@ in {
             LATEST=$(get_latest_oss_cad_suite_release | tr -d "-")
             CURRENT=$(cat $DEVENV_ROOT/oss-cad-suite/VERSION)
             if [[ "$LATEST" != "$CURRENT" ]]; then
-                echo "You have currently Version $CURRENT of the oss-cad-suite installed. A newer version ($LATEST) is available. If you want to update, please enter 'download_build_tools' into terminal."
+                echo "You have currently Version $CURRENT of the oss-cad-suite installed. A newer version ($LATEST) is available. If you want to update, please enter 'download_oss_cad' into terminal."
             fi
         elif [[ -e $HOME/oss-cad-suite/VERSION ]]; then
             LATEST=$(get_latest_oss_cad_suite_release | tr -d "-")
             CURRENT=$(cat $HOME/oss-cad-suite/VERSION)
             if [[ "$LATEST" != "$CURRENT" ]]; then
-                echo "You have currently Version $CURRENT of the oss-cad-suite installed. A newer version ($LATEST) is available. If you want to update, please enter 'download_build_tools' into terminal."
+                echo "You have currently Version $CURRENT of the oss-cad-suite installed. A newer version ($LATEST) is available. If you want to update, please enter 'download_oss_cad' into terminal."
             fi
         else
             echo "You don't have the oss-cad-suite installed. Please enter 'download_oss_cad' into terminal"

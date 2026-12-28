@@ -1,5 +1,5 @@
 # Build with the open source tools: make bitstream (in the devenv shell, see fpga.nix)
-# Results in build/oss_cad/
+# Results in build/
 
 # --- Settings for Lattice ICE40UP5K
 DEVICE = UP5K
@@ -16,6 +16,8 @@ PACKAGE = sg48
 # --- Settings for the design
 TOP = TOP_MODULE
 FREQ = 25
+# Multiplications in DSP blocks (1) or LUTs (0)
+DSP = 1
 
 SRC_DIR = designs
 include scripts/config.mk

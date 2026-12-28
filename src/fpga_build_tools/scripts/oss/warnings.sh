@@ -1,6 +1,6 @@
 #!/bin/bash
 # Warnings and errors of yosys and nextpnr, counted by message: warnings.sh JOB
-# JOB is a job name or a folder with the results of a build (fetch, build/oss_cad).
+# JOB is a job name or a folder with the results of a build (fetch, build/).
 source "$(cd "$(dirname "$0")" && pwd)/config.sh"
 out=$JOBS_DIR/$1/out
 [ -d "$out" ] || out=$1

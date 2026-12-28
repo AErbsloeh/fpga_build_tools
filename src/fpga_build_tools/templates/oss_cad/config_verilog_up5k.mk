@@ -1,14 +1,14 @@
-VLOG_SRC = $(shell find $(SRC_ROOT)/ -type f \( -iname "*.v" -o -iname "*.sv" \) ! -iname "*_tb.v")
-CELLS_SYM := $(shell yosys-config --datdir)/ice40/cells_sim.v
+CELLS_SYM = $(shell yosys-config --datdir)/ice40/cells_sim.v
 
 .PHONY: synthesize
 synthesize: $(BUILD_OUT)/synth/$(TOP).json $(BUILD_OUT)/synth/$(TOP).v
 
-$(BUILD_OUT)/synth/$(TOP).json $(BUILD_OUT)/synth/$(TOP).v: $(VLOG_SRC)
+$(BUILD_OUT)/synth/$(TOP).json $(BUILD_OUT)/synth/$(TOP).v: $(VLOG_SRC) $(VLOG_HDR) $(MEM_SRC)
 	mkdir -p $(BUILD_OUT)/synth
-	yosys \
+	$(LINK_MEM)
+	cd $(BUILD_OUT)/synth && yosys \
 	    -qql $(BUILD_OUT)/synth/$(TOP).log \
-	    -p 'read_verilog -sv $(VLOG_SRC); hierarchy -top $(TOP); synth_ice40 -top $(TOP); tee -o $(BUILD_OUT)/$(TOP)_util_sync.rpt stat -width; write_json $(BUILD_OUT)/synth/$(TOP).json; write_verilog $(BUILD_OUT)/synth/$(TOP).v;'
+	    -p 'read_verilog -sv -noautowire $(INCLUDE_FLAGS) $(VLOG_SRC); hierarchy -top $(TOP); synth_ice40 $(if $(filter 0,$(DSP)),,-dsp) -top $(TOP); tee -o $(BUILD_OUT)/$(TOP)_util_sync.rpt stat -width; write_json $(BUILD_OUT)/synth/$(TOP).json; write_verilog $(BUILD_OUT)/synth/$(TOP).v;'
 
 
 .PHONY: bitstream

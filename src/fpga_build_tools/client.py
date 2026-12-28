@@ -120,7 +120,7 @@ class VivadoJobs(_Jobs):
 
 
 class OssJobs(_Jobs):
-    """Builds with openXC7 or the OSS CAD Suite, start() needs the devenv shell."""
+    """Builds with the OSS CAD Suite or openXC7, for AMD start() needs the devenv shell."""
 
     cli = SCRIPTS / "oss" / "oss_jobs.sh"
 
@@ -147,7 +147,10 @@ class OssJobs(_Jobs):
         freq: float = 25.0,
         **options: str,
     ) -> None:
-        """Submits a new build with the open source tools."""
+        """Submits a new build with the open source tools.
+
+        :param options: Further settings: STOP="synth", TIMEOUT_MIN="10", DSP="0" (multiplications in LUTs)
+        """
         arguments = [name, str(source), top, "--device", device, "--freq", f"{freq:g}"]
         if package:
             arguments += ["--package", package]

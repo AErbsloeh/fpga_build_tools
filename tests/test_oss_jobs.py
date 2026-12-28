@@ -94,6 +94,7 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         (fake_bin / name).write_text(text)
         (fake_bin / name).chmod(0o755)
     (chipdb / "xc7s50ftgb196.bin").write_text("")
+    monkeypatch.setenv("HOME", str(tmp_path))  # without the real OSS CAD Suite
     monkeypatch.setenv("PATH", f"{fake_bin}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("CHIPDB_DIR", str(chipdb))
     monkeypatch.setenv("FAKE_PIDS", str(tmp_path / "slow.pid"))
@@ -247,3 +248,30 @@ def test_python(project, tmp_path):
     env = (project.jobs / "a" / "job.env").read_text().splitlines()
     assert "PACKAGE=xc7s50ftgb196-1" in env and "STOP=synth" in env
     assert OssJobs(tmp_path / "other").job_status("a") == "missing"
+
+
+def test_suite_of_the_home_directory_is_used(project, monkeypatch):
+    suite = Path(os.environ["HOME"]) / "oss-cad-suite" / "bin"
+    suite.mkdir(parents=True)
+    shutil.copy2(shutil.which("yosys"), suite / "yosys")
+
+    project.ok("start")
+
+    assert (
+        f"runner started with {suite / 'yosys'}"
+        in (project.jobs / "runner.out").read_text()
+    )
+
+
+def test_option_dsp_is_given_to_make(project):
+    project.ok("start")
+    project.ok("submit", "a", "designs", "TOP")
+    project.ok("submit", "b", "designs", "TOP", "--option", "DSP=0")
+    project.wait_for("a", "done")
+    project.wait_for("b", "done")
+
+    def runner_log(job: str) -> str:
+        return (project.jobs / job / "out" / "runner.log").read_text()
+
+    assert "synth_ice40 -dsp" in runner_log("a")
+    assert "-dsp" not in runner_log("b")

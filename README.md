@@ -80,8 +80,8 @@ After changing it: `stop --container`, then `start`.
 
 ## Open source tools
 
-openXC7 (AMD 7 series) and the OSS CAD Suite (Lattice iCE40UP5K, GateMate CCGM1A1), needs
-[devenv](https://devenv.sh) in the project.
+openXC7 (AMD 7 series, needs [devenv](https://devenv.sh) in the project) and the OSS CAD Suite (Lattice
+iCE40UP5K, GateMate CCGM1A1, `oss-jobs` finds it in `~/oss-cad-suite` without devenv).
 
     uv run oss-jobs init          # or copy_oss_cad_scripts() in Python
     devenv shell
@@ -95,13 +95,24 @@ if the suite is installed into the project.
 ### One design: make
 
 Set `DEVICE`, `PACKAGE`, `TOP` and `FREQ` in the `Makefile`. Sources in `designs/` (with `io.xdc`,
-`io.pcf` or `io.ccf`), results in `build/oss_cad/` (timing in `*_timing.rpt`).
+`io.pcf` or `io.ccf`), results in `build/` (timing in `*_timing.rpt`).
+`set_makefile_target("Makefile", device="AMD", package="xc7s50ftgb196-1")` selects the FPGA from Python.
 
     make bitstream                # also: synthesize, flash, clean
+    make bitstream DSP=0          # multiplications in LUTs
+
+Undeclared signals are errors (`-noautowire`), folders with sources are include folders, and `$readmemh` finds
+`.mem` and `.hex` files by their name. A missed target frequency does not stop the build, see `*_timing.rpt`.
+
+### DSP blocks
+
+With `DSP=1` (default) multiplications (`*`) use the DSP blocks. On the iCE40 yosys takes them for products of at
+least 11 bit (6 x 6 bit), `(* use_dsp *)` in the Verilog code has no effect there. The UP5K has 8 DSP blocks: with more
+multiplications nextpnr stops with `no BELs remaining`, then use `DSP=0` or multipliers without `*`.
 
 ### Several builds: oss-jobs
 
-    uv run oss-jobs start                                     # in the devenv shell
+    uv run oss-jobs start                                     # AMD: in the devenv shell
     uv run oss-jobs submit my_net build/my_net MY_NET         # NAME SOURCE_FOLDER TOP
     uv run oss-jobs status
     uv run oss-jobs fetch my_net build/results/my_net
@@ -115,7 +126,7 @@ nextpnr. The `Makefile` of the project is not used for jobs. The constraints bel
 | `--device DEVICE`    | `UP5K`  | `UP5K`, `CCGM1A1` or `AMD` |
 | `--package PACKAGE`  | `sg48`  | Package of the UP5K, for AMD the part, e.g. `xc7s50ftgb196-1` |
 | `--freq MHZ`         | `25`    | Target frequency |
-| `--option KEY=VALUE` |         | `STOP=synth` (synthesis only), `TIMEOUT_MIN` |
+| `--option KEY=VALUE` |         | `STOP=synth` (synthesis only), `TIMEOUT_MIN`, `DSP=0` |
 
 Jobs are in `build/oss_jobs/` of the project (or `OSS_JOBS_DIR`), so every repository has its own
 queue and runner. The runner uses the tools of the shell which started it: after a change of the
@@ -126,17 +137,17 @@ package="xc7s50ftgb196-1", freq=100)`.
 
 ## Reports and bitstream
 
-    from fpga_build_tools import BitstreamReader
+    from fpga_build_tools import BitstreamReader, BitstreamVendor
     from fpga_build_tools.reports import NextpnrMetrics, VivadoMetrics
 
     vivado = VivadoMetrics.from_rpt(Path("build/vivado/my_net"))    # folder filled by fetch
     print(vivado.timing.wns, vivado.utilization.slice_luts_used)
-    oss = NextpnrMetrics.from_rpt(Path("build/oss_cad"))
+    oss = NextpnrMetrics.from_rpt(Path("build"))
     print(oss.timing.max_frequency_mhz, oss.timing.target_mhz)      # target: not for iCE40
-    data = BitstreamReader().read("amd", "build/oss_cad/TOP_MODULE.bit")
+    data = BitstreamReader.read(BitstreamVendor.AMD, "build/TOP_MODULE.bit")
 
 `VivadoMetrics` needs timing, utilization and power report of the implementation (not for
-`STOP=synth`). Vendors of `BitstreamReader`: `amd`, `lattice`, `cologne_chip`. Writers for binary,
+`STOP=synth`). Vendors of `BitstreamReader`: `AMD`, `LATTICE`, `CCGM` (or the name as text). Writers for binary,
 text and C header are in `fpga_build_tools.bitstream`.
 
 ## Several repositories
@@ -163,7 +174,7 @@ new tag `vX.Y.Z` on `main`, the workflow `release.yml` then builds the package a
 |-------------|--------|
 | `runner: not running` or last sign older than 1 min | `start`, if that is refused `start --restart` |
 | `runner did not start` | Vivado: `VIVADO_HOME` has changed, `stop --container`, then `start` |
-| `yosys not found` | Run `oss-jobs start` in the devenv shell |
+| `yosys not found` | Install the OSS CAD Suite in `~/oss-cad-suite` or run `oss-jobs start` in the devenv shell |
 | Package was updated | `start --restart` loads the new runner |
 | Exit code 137, Docker disappears | Out of memory, raise the memory of Docker Desktop |
 | Exit code 134 | Job folder was deleted or overwritten while Vivado was running |
